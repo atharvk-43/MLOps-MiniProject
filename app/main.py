@@ -1,13 +1,13 @@
 """
 app/main.py
 ---------------------------------------------------------------------------
-Stage 3 — FastAPI Prediction Service for MP152 Cinema Show Occupancy.
+Stage 3 — FastAPI Prediction Service.
 
 Endpoints:
   GET  /health   → {"status": "ok"}
   POST /predict  → {"prediction": <float>}
 
-Client rules (enforced in Pydantic schema, returns 422 on violation):
+Client rules (enforced in Pydantic schema, returns 422 on violation, returns 200 on success):
   - distance_to_metro_km <= 8.5
   - ticket_price_rs >= 50
 
@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
 import joblib
@@ -28,13 +29,10 @@ import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-# ---------------------------------------------------------------------------
 # JSON logging setup
-# ---------------------------------------------------------------------------
-
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         log_obj = {
@@ -53,10 +51,7 @@ logger.setLevel(logging.INFO)
 logger.addHandler(handler)
 logger.propagate = False
 
-# ---------------------------------------------------------------------------
 # MLflow model loading
-# ---------------------------------------------------------------------------
-
 ROOT = Path(__file__).resolve().parents[1]
 PARAMS_PATH = ROOT / "params.yaml"
 
@@ -98,10 +93,7 @@ def get_model():
     return _model
 
 
-# ---------------------------------------------------------------------------
 # Pydantic schema
-# ---------------------------------------------------------------------------
-
 class PredictRequest(BaseModel):
     ticket_price_rs: float = Field(
         ...,
@@ -142,16 +134,54 @@ class HealthResponse(BaseModel):
     status: str = "ok"
 
 
-# ---------------------------------------------------------------------------
 # FastAPI app
-# ---------------------------------------------------------------------------
-
 app = FastAPI(
     title="MP152 Cinema Occupancy API",
     description="Predicts cinema show occupancy percentage.",
     version="1.0.0",
 )
 
+# Structured HTTP request logging middleware
+@app.middleware("http")
+async def log_http_requests(request: Request, call_next):
+    start_time = time.perf_counter()
+
+    try:
+        response = await call_next(request)
+
+        process_time = (time.perf_counter() - start_time) * 1000
+
+        logger.info(
+            "http_request_completed",
+            extra={
+                "extra": {
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": response.status_code,
+                    "duration_ms": round(process_time, 2),
+                }
+            },
+        )
+
+        return response
+
+    except Exception as exc:
+        process_time = (time.perf_counter() - start_time) * 1000
+
+        logger.error(
+            "http_request_failed",
+            extra={
+                "extra": {
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": 500,
+                    "duration_ms": round(process_time, 2),
+                    "exception_type": type(exc).__name__,
+                }
+            },
+        )
+
+        raise
 
 @app.get("/health", response_model=HealthResponse, summary="Health check")
 def health():
