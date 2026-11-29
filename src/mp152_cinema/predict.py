@@ -1,6 +1,5 @@
 """
 src/mp152_cinema/predict.py
----------------------------------------------------------------------------
 Stage 4 (final) — Load @champion model and predict holdout occupancy_pct.
 
 Saves predictions/holdout_predictions.csv with two columns:
