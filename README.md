@@ -114,7 +114,7 @@ Request body (JSON):
   "language": "hindi",
   "location": "Mall"
 }
-```
+```'
 
 Validation rules (returns 422 on violation):
 - `distance_to_metro_km` ≤ 8.5
