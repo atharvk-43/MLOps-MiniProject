@@ -7,3 +7,4 @@ mlartifacts/
 venv/
 data/train_clean.csv
 data/*.csv
+#Files for the git to ignore
